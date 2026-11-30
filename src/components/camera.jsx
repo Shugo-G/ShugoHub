@@ -15,10 +15,10 @@ function CameraFeed({ src }) {
 
     const onFatal = () => { if (!cancelled) setError(true); };
 
-    if (video.canPlayType('application/vnd.apple.mpegurl')) {
-      video.src = src;
-      video.addEventListener('error', onFatal);
-    } else if (window.Hls && window.Hls.isSupported()) {
+    // hls.js primero: algunos Chrome (ej. ChromeOS) dicen soportar HLS nativo pero
+    // con este live de baja latencia quedan en negro sin disparar 'error'.
+    // El nativo queda solo para navegadores sin MSE (Safari iOS).
+    if (window.Hls && window.Hls.isSupported()) {
       hls = new window.Hls({
         liveSyncDurationCount: 1,
         liveMaxLatencyDurationCount: 3,
@@ -28,6 +28,9 @@ function CameraFeed({ src }) {
       hls.loadSource(src);
       hls.attachMedia(video);
       hls.on(window.Hls.Events.ERROR, (_evt, data) => { if (data.fatal) onFatal(); });
+    } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+      video.src = src;
+      video.addEventListener('error', onFatal);
     } else {
       setError(true);
     }
@@ -38,6 +41,19 @@ function CameraFeed({ src }) {
       if (hls) hls.destroy();
     };
   }, [src, retryTick]);
+
+  // Si el video deja de avanzar (stream congelado sin evento de error), forzar reintento
+  useEffect(() => {
+    if (error) return;
+    let lastTime = -1;
+    const id = setInterval(() => {
+      const video = videoRef.current;
+      if (!video) return;
+      if (video.currentTime === lastTime) setError(true);
+      lastTime = video.currentTime;
+    }, 15_000);
+    return () => clearInterval(id);
+  }, [error, retryTick]);
 
   // Si se cae el stream, reintentar cada 10s
   useEffect(() => {
