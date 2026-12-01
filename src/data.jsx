@@ -56,7 +56,9 @@ function normalizeVM(v) {
   const ram  = parseFloat(s.ram_percent  ?? 0) || 0;
   const disk = parseFloat(s.disk_percent ?? 0) || 0;
 
-  const tsRaw = s.timestamp || s.created_at || s.recorded_at || v.last_seen || v.updated_at;
+  // last_seen primero: lo pone el servidor al recibir el reporte; s.timestamp viene
+  // del reloj de la VM y puede estar corrido.
+  const tsRaw = v.last_seen || s.timestamp || s.created_at || s.recorded_at || v.updated_at;
 
   let status = 'online';
   if (noData || v.is_stale) {
